@@ -23,8 +23,8 @@ public final class TerrariumClient implements ClientModInitializer {
 	public static final String MOD_ID = "terrarium";
 	private static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
-	// Volatile and replaceable: the reload key swaps in a whole new instance, and the
-	// render thread reads this every frame through config().
+	// Volatile and replaceable: reloading swaps in a whole new instance, and the render
+	// thread reads this every frame through config().
 	private static volatile TerrariumConfig config = new TerrariumConfig();
 	private static HeadTrackerReceiver receiver;
 
@@ -64,11 +64,6 @@ public final class TerrariumClient implements ClientModInitializer {
 				GLFW.GLFW_KEY_F8,
 				KeyMapping.Category.MISC));
 
-		KeyMapping reloadKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-				"key.terrarium.reload",
-				GLFW.GLFW_KEY_F9,
-				KeyMapping.Category.MISC));
-
 		KeyMapping tuneKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.terrarium.tune",
 				GLFW.GLFW_KEY_F10,
@@ -86,10 +81,6 @@ public final class TerrariumClient implements ClientModInitializer {
 				}
 
 				LOGGER.info("Diorama view {}", config.enabled ? "ON" : "OFF");
-			}
-
-			while (reloadKey.consumeClick()) {
-				reload();
 			}
 
 			while (tuneKey.consumeClick()) {
