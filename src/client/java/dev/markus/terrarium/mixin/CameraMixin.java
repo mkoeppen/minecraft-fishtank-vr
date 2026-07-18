@@ -1,5 +1,7 @@
 package dev.markus.terrarium.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.markus.terrarium.TerrariumClient;
 import dev.markus.terrarium.config.TerrariumConfig;
@@ -7,8 +9,10 @@ import dev.markus.terrarium.math.OffAxisProjection;
 import dev.markus.terrarium.tracking.HeadPose;
 import dev.markus.terrarium.tracking.HeadTrackerReceiver;
 import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -36,6 +40,9 @@ public abstract class CameraMixin {
 	@Shadow
 	@Final
 	private net.minecraft.client.renderer.Projection projection;
+
+	@Shadow
+	private float depthFar;
 
 	/**
 	 * Logs the first successful application, so that "did the injection actually run?"
@@ -89,6 +96,13 @@ public abstract class CameraMixin {
 
 		cameraState.projectionMatrix.set(offAxis);
 
+		// Shift the eye as well as shear the frustum. Both are required: the frustum alone
+		// only skews the image, which reads as a distorted picture rather than as depth.
+		// It is the eye actually translating in world space that produces parallax --
+		// near things sliding further than far things -- and parallax is what the brain
+		// reads as "there is a room behind that glass".
+		terrarium$offsetEye(cameraState, eyeX, eyeY, eyeZ, config);
+
 		if (!terrarium$loggedFirstApply) {
 			terrarium$loggedFirstApply = true;
 			LoggerFactory.getLogger("terrarium/projection").info(
@@ -97,5 +111,56 @@ public abstract class CameraMixin {
 					eyeX, eyeY, eyeZ,
 					this.projection.zNear(), this.projection.zFar());
 		}
+	}
+
+	/**
+	 * Translates the eye by the head offset, converted from centimetres to blocks.
+	 *
+	 * <p>The offset is expressed in the camera's own frame and rotated into world space
+	 * using the same convention as {@code Camera.move}: {@code (right, up, -forwards)}
+	 * rotated by the camera orientation.
+	 *
+	 * <p>Only the DIFFERENCE from {@link TerrariumConfig#referenceEyeZCm} moves the camera
+	 * along the view axis. Using the absolute distance instead would park the camera 60
+	 * blocks behind where it belongs.
+	 */
+	@Unique
+	private void terrarium$offsetEye(CameraRenderState cameraState, double eyeX, double eyeY, double eyeZ, TerrariumConfig config) {
+		float right = (float) (eyeX * config.worldScale);
+		float up = (float) (eyeY * config.worldScale);
+		float forwards = (float) ((config.referenceEyeZCm - eyeZ) * config.worldScale);
+
+		Vector3f offset = new Vector3f(right, up, -forwards).rotate(cameraState.orientation);
+
+		cameraState.pos = cameraState.pos.add(offset.x(), offset.y(), offset.z());
+	}
+
+	/**
+	 * Widens the culling frustum while the diorama view is active.
+	 *
+	 * <p>The cull frustum is built separately from the render projection and still assumes
+	 * a symmetric, centred view. Once the render frustum is sheared, geometry that is
+	 * plainly visible near the screen edges falls outside the cull test and disappears.
+	 * Mojang already derives this matrix from a deliberately wider FOV than it renders
+	 * with, so widening further is working with the design rather than against it.
+	 */
+	@ModifyReturnValue(method = "createProjectionMatrixForCulling", at = @At("RETURN"))
+	private Matrix4f terrarium$widenCullFrustum(Matrix4f original) {
+		TerrariumConfig config = TerrariumClient.config();
+
+		if (!config.enabled) {
+			return original;
+		}
+
+		Window window = Minecraft.getInstance().getWindow();
+
+		// Mirrors Camera.createProjectionMatrixForCulling, including its NORMAL near/far
+		// order -- unlike the render projection, the cull matrix is not reversed-Z.
+		return new Matrix4f().perspective(
+				(float) Math.toRadians(config.cullFrustumFovDegrees),
+				(float) window.getWidth() / window.getHeight(),
+				0.05F,
+				this.depthFar,
+				RenderSystem.getDevice().getDeviceInfo().isZZeroToOne());
 	}
 }

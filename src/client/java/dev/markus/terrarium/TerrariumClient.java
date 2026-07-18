@@ -3,6 +3,10 @@ package dev.markus.terrarium;
 import dev.markus.terrarium.config.TerrariumConfig;
 import dev.markus.terrarium.tracking.HeadTrackerReceiver;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.minecraft.client.KeyMapping;
+import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -29,6 +33,8 @@ public final class TerrariumClient implements ClientModInitializer {
 		receiver = new HeadTrackerReceiver(CONFIG);
 		receiver.start();
 
+		registerToggleKey();
+
 		// Deliberately a plain JVM shutdown hook rather than a Fabric lifecycle event:
 		// the receive thread is already a daemon, so this only needs to close the socket
 		// tidily, and it keeps the startup path free of fabric-api surface.
@@ -37,6 +43,36 @@ public final class TerrariumClient implements ClientModInitializer {
 				receiver.stop();
 			}
 		}, "terrarium-shutdown"));
+	}
+
+	/**
+	 * Registers the toggle key and wires it to the diorama view.
+	 *
+	 * <p>Hiding the HUD also hides the held item: {@code GameRenderer.renderItemInHand}
+	 * is gated on {@code isHudHidden}, so the one option covers both. That matters here --
+	 * a hand floating in front of a diorama breaks the sense of looking through a window
+	 * more than the HUD does.
+	 */
+	private void registerToggleKey() {
+		KeyMapping toggleKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.terrarium.toggle",
+				GLFW.GLFW_KEY_F8,
+				KeyMapping.Category.MISC));
+
+		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			// consumeClick drains the queued presses, so a held key toggles once.
+			while (toggleKey.consumeClick()) {
+				CONFIG.enabled = !CONFIG.enabled;
+
+				// Hud exposes only a toggle, not a setter, so drive it towards the state
+				// we want rather than assuming it starts visible.
+				if (CONFIG.hideHudInDioramaView && client.gui.hud.isHidden() != CONFIG.enabled) {
+					client.gui.hud.toggle();
+				}
+
+				LOGGER.info("Diorama view {}", CONFIG.enabled ? "ON" : "OFF");
+			}
+		});
 	}
 
 	public static TerrariumConfig config() {

@@ -44,12 +44,12 @@ public final class TerrariumConfig {
 	public double staleAfterMillis = 500.0;
 
 	/**
-	 * Whether the head-coupled projection is currently active.
+	 * Whether the head-coupled projection is currently active. Toggled with F8.
 	 *
-	 * <p>Temporarily defaults to true so the off-axis matrix can be verified without a
-	 * keybind existing yet. Flip back to false once the toggle key lands.
+	 * <p>Starts off so the game looks normal until deliberately switched into the diorama
+	 * view -- the projection is disorienting if it appears unannounced.
 	 */
-	public boolean enabled = true;
+	public boolean enabled = false;
 
 	/**
 	 * Use a fixed, hardcoded eye offset instead of live tracker data.
@@ -68,4 +68,35 @@ public final class TerrariumConfig {
 
 	/** Hide the HUD and the held item while the diorama view is active. */
 	public boolean hideHudInDioramaView = true;
+
+	/**
+	 * The eye distance treated as "neutral", in cm. Only the difference between the
+	 * measured distance and this value moves the camera forwards or backwards, so this is
+	 * effectively where you normally sit. Set it to your habitual viewing distance.
+	 */
+	public double referenceEyeZCm = 60.0;
+
+	/**
+	 * Field of view, in degrees, used for the culling frustum while the diorama view is
+	 * active.
+	 *
+	 * <p>An off-axis frustum points somewhere Minecraft's culling maths does not expect, so
+	 * blocks near the edges get discarded as "off screen" and pop out of existence. Rather
+	 * than disable culling outright, this widens it: Mojang already computes the cull
+	 * frustum from a deliberately generous FOV, so there is a clean seam to widen.
+	 *
+	 * <p>120 degrees covers a large head excursion with margin. Raising it costs rendering
+	 * work (more chunks survive culling); lowering it risks blocks vanishing at the edges
+	 * exactly when you lean far enough for the effect to matter most.
+	 */
+	public double cullFrustumFovDegrees = 120.0;
+
+	/**
+	 * Suppress view bobbing and damage tilt while the diorama view is active.
+	 *
+	 * <p>Both are applied by multiplying into the projection matrix, which makes the
+	 * "window" itself wobble. A window that moves is not a window -- the illusion depends
+	 * on the screen rectangle being fixed in space.
+	 */
+	public boolean suppressViewBob = true;
 }
