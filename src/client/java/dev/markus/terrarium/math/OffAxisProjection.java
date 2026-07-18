@@ -27,6 +27,13 @@ import org.joml.Matrix4f;
  */
 public final class OffAxisProjection {
 
+	/**
+	 * Smallest eye distance the frustum will be built for, in the same unit as the screen
+	 * dimensions. Below this the frustum degenerates and the projection stops being
+	 * meaningful; no real head is 1 cm from the glass.
+	 */
+	public static final double MIN_EYE_DISTANCE = 1.0;
+
 	private OffAxisProjection() {
 	}
 
@@ -67,9 +74,12 @@ public final class OffAxisProjection {
 			double zNear, double zFar,
 			boolean zZeroToOne) {
 
-		if (eyeZ <= 0.0) {
-			throw new IllegalArgumentException("eyeZ must be positive, got " + eyeZ);
-		}
+		// Clamped rather than rejected. This runs once per frame on the render thread, so
+		// throwing here would turn a bad config value into a crash rather than a strange
+		// image -- a wildly disproportionate failure for a mistyped number. Callers that
+		// care about the distinction should check the value themselves and report it;
+		// see CameraMixin, which warns once when it has to correct one.
+		double safeEyeZ = Math.max(eyeZ, MIN_EYE_DISTANCE);
 
 		double halfWidth = screenWidth / 2.0;
 		double halfHeight = screenHeight / 2.0;
@@ -81,7 +91,7 @@ public final class OffAxisProjection {
 		// Project the screen rectangle's edges onto that plane, as seen from the eye.
 		// The eye offset enters with a minus sign: moving the head right shifts the whole
 		// window left in eye space, which is what shears the frustum.
-		double scale = extentPlane / eyeZ;
+		double scale = extentPlane / safeEyeZ;
 
 		double left = (-halfWidth - eyeX) * scale;
 		double right = (halfWidth - eyeX) * scale;

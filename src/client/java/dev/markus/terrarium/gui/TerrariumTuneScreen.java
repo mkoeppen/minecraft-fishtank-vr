@@ -79,9 +79,12 @@ public final class TerrariumTuneScreen extends Screen {
 		addRenderableWidget(Button.builder(
 				Component.literal(config.enabled ? "View: ON" : "View: OFF"),
 				button -> {
-					TerrariumConfig live = TerrariumClient.config();
-					live.enabled = !live.enabled;
-					button.setMessage(Component.literal(live.enabled ? "View: ON" : "View: OFF"));
+					// Routed through TerrariumClient so the HUD follows, exactly as it
+					// does for the F8 key. Setting config.enabled directly here is what
+					// left the hand visible in the diorama view.
+					boolean next = !TerrariumClient.config().enabled;
+					TerrariumClient.setDioramaView(next);
+					button.setMessage(Component.literal(next ? "View: ON" : "View: OFF"));
 				}).bounds(x, y, PANEL_WIDTH, 20).build());
 		y += ROW_HEIGHT;
 

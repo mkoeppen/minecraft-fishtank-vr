@@ -53,6 +53,9 @@ public abstract class CameraMixin {
 	@Unique
 	private static boolean terrarium$loggedFirstApply = false;
 
+	@Unique
+	private static boolean terrarium$warnedBadEyeZ = false;
+
 	@Inject(method = "extractRenderState", at = @At("TAIL"))
 	private void terrarium$applyOffAxisProjection(CameraRenderState cameraState, float cameraEntityPartialTicks, CallbackInfo ci) {
 		TerrariumConfig config = TerrariumClient.config();
@@ -82,6 +85,17 @@ public abstract class CameraMixin {
 			eyeX = pose.x();
 			eyeY = pose.y();
 			eyeZ = pose.z();
+		}
+
+		// A clamp in the maths keeps a bad value from crashing the render thread, but a
+		// silent clamp would leave a mistyped config looking like a rendering bug. Say so
+		// once, then carry on.
+		if (eyeZ < OffAxisProjection.MIN_EYE_DISTANCE && !terrarium$warnedBadEyeZ) {
+			terrarium$warnedBadEyeZ = true;
+			LoggerFactory.getLogger("terrarium/projection").warn(
+					"Eye distance {} cm is below the {} cm minimum and is being clamped. "
+							+ "Check staticTestEyeZ in the config, or the tracker's z output.",
+					eyeZ, OffAxisProjection.MIN_EYE_DISTANCE);
 		}
 
 		// The screen rectangle and the eye position are both in centimetres, so the

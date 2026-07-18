@@ -7,6 +7,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -72,15 +73,7 @@ public final class TerrariumClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			// consumeClick drains the queued presses, so a held key toggles once.
 			while (toggleKey.consumeClick()) {
-				config.enabled = !config.enabled;
-
-				// Hud exposes only a toggle, not a setter, so drive it towards the state
-				// we want rather than assuming it starts visible.
-				if (config.hideHudInDioramaView && client.gui.hud.isHidden() != config.enabled) {
-					client.gui.hud.toggle();
-				}
-
-				LOGGER.info("Diorama view {}", config.enabled ? "ON" : "OFF");
+				setDioramaView(!config.enabled);
 			}
 
 			while (tuneKey.consumeClick()) {
@@ -93,6 +86,33 @@ public final class TerrariumClient implements ClientModInitializer {
 				}
 			}
 		});
+	}
+
+	/**
+	 * Switches the diorama view on or off, keeping the HUD in step.
+	 *
+	 * <p>The single entry point for this transition. It previously lived inline in the
+	 * keybind handler, so the calibration panel's button set the flag without hiding the
+	 * HUD -- two routes to the same state producing different results, with a hand left
+	 * floating in front of the diorama.
+	 *
+	 * <p>Hiding the HUD also hides the held item: {@code GameRenderer.renderItemInHand} is
+	 * gated on {@code isHudHidden}, so one switch covers both.
+	 */
+	public static void setDioramaView(boolean active) {
+		config.enabled = active;
+
+		Minecraft client = Minecraft.getInstance();
+
+		// Hud exposes only a toggle, not a setter, so drive it towards the state we want
+		// rather than assuming which state it starts in.
+		if (config.hideHudInDioramaView
+				&& client.gui != null
+				&& client.gui.hud.isHidden() != active) {
+			client.gui.hud.toggle();
+		}
+
+		LOGGER.info("Diorama view {}", active ? "ON" : "OFF");
 	}
 
 	/**
