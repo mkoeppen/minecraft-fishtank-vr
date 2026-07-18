@@ -88,8 +88,10 @@ public abstract class CameraMixin {
 		// frustum shape is well defined without converting either to blocks. Depth
 		// bounds come from the projection Minecraft already configured, so render
 		// distance and the reversed-Z convention continue to match the rest of the frame.
+		// fovScale enlarges the notional screen. Applied to both axes so the aspect ratio,
+		// and therefore the absence of stretching, is preserved.
 		Matrix4f offAxis = OffAxisProjection.create(
-				config.screenWidthCm, config.screenHeightCm,
+				config.screenWidthCm * config.fovScale, config.screenHeightCm * config.fovScale,
 				eyeX, eyeY, eyeZ,
 				this.projection.zNear(), this.projection.zFar(),
 				RenderSystem.getDevice().getDeviceInfo().isZZeroToOne());

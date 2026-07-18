@@ -1,6 +1,7 @@
 package dev.markus.terrarium;
 
 import dev.markus.terrarium.config.TerrariumConfig;
+import dev.markus.terrarium.gui.TerrariumTuneScreen;
 import dev.markus.terrarium.tracking.HeadTrackerReceiver;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -68,6 +69,11 @@ public final class TerrariumClient implements ClientModInitializer {
 				GLFW.GLFW_KEY_F9,
 				KeyMapping.Category.MISC));
 
+		KeyMapping tuneKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.terrarium.tune",
+				GLFW.GLFW_KEY_F10,
+				KeyMapping.Category.MISC));
+
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			// consumeClick drains the queued presses, so a held key toggles once.
 			while (toggleKey.consumeClick()) {
@@ -84,6 +90,16 @@ public final class TerrariumClient implements ClientModInitializer {
 
 			while (reloadKey.consumeClick()) {
 				reload();
+			}
+
+			while (tuneKey.consumeClick()) {
+				// Toggle: pressing it again while open closes the panel rather than
+				// stacking screens.
+				if (client.gui.screen() instanceof TerrariumTuneScreen) {
+					client.gui.setScreen(null);
+				} else {
+					client.gui.setScreen(new TerrariumTuneScreen());
+				}
 			}
 		});
 	}

@@ -145,6 +145,7 @@ public final class HeadTrackerReceiver {
 			}
 
 			String payload = new String(packet.getData(), packet.getOffset(), packet.getLength(), StandardCharsets.UTF_8);
+
 			HeadPose pose = parse(payload);
 
 			if (pose != null) {

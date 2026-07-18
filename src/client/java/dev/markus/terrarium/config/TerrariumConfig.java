@@ -45,6 +45,23 @@ public final class TerrariumConfig {
 	public double screenHeightCm = 19.0;
 
 	/**
+	 * Widens the frustum beyond what the screen geometry actually justifies.
+	 *
+	 * <p>1.0 is physically correct: the frustum matches the real screen exactly. Larger
+	 * values pretend the screen is bigger than it is, which widens the field of view.
+	 *
+	 * <p>This is a deliberate cheat, and it costs something real. The whole illusion rests
+	 * on the rendered angles matching the angles your eye actually subtends; at 2.0 the
+	 * scene shows twice the angular extent the window can truly reveal, so the sense of
+	 * looking THROUGH the screen weakens into looking AT a moving picture. It exists
+	 * because the geometrically honest field of view on a 15" panel at arm's length is
+	 * about 21 degrees, which is uncomfortably narrow for actually playing.
+	 *
+	 * <p>The real fix is a bigger screen, not this number.
+	 */
+	public double fovScale = 1.0;
+
+	/**
 	 * How many Minecraft blocks one centimetre of real-world space maps to.
 	 *
 	 * <p>This sets the "scale of the world behind the glass". At 0.05 the diorama reads
