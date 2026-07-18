@@ -1,3 +1,4 @@
 {
-	"key.terrarium.toggle": "Toggle diorama view"
+	"key.terrarium.toggle": "Toggle diorama view",
+	"key.terrarium.reload": "Reload terrarium config"
 }

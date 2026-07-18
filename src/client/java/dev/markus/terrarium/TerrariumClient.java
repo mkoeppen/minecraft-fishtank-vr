@@ -22,18 +22,22 @@ public final class TerrariumClient implements ClientModInitializer {
 	public static final String MOD_ID = "terrarium";
 	private static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
-	private static final TerrariumConfig CONFIG = new TerrariumConfig();
+	// Volatile and replaceable: the reload key swaps in a whole new instance, and the
+	// render thread reads this every frame through config().
+	private static volatile TerrariumConfig config = new TerrariumConfig();
 	private static HeadTrackerReceiver receiver;
 
 	@Override
 	public void onInitializeClient() {
-		LOGGER.info("Fish Tank VR initialising (screen {}x{} cm)",
-				CONFIG.screenWidthCm, CONFIG.screenHeightCm);
+		config = TerrariumConfig.load();
 
-		receiver = new HeadTrackerReceiver(CONFIG);
+		LOGGER.info("Fish Tank VR initialising (screen {}x{} cm)",
+				config.screenWidthCm, config.screenHeightCm);
+
+		receiver = new HeadTrackerReceiver(config);
 		receiver.start();
 
-		registerToggleKey();
+		registerKeys();
 
 		// Deliberately a plain JVM shutdown hook rather than a Fabric lifecycle event:
 		// the receive thread is already a daemon, so this only needs to close the socket
@@ -53,30 +57,61 @@ public final class TerrariumClient implements ClientModInitializer {
 	 * a hand floating in front of a diorama breaks the sense of looking through a window
 	 * more than the HUD does.
 	 */
-	private void registerToggleKey() {
+	private void registerKeys() {
 		KeyMapping toggleKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.terrarium.toggle",
 				GLFW.GLFW_KEY_F8,
 				KeyMapping.Category.MISC));
 
+		KeyMapping reloadKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.terrarium.reload",
+				GLFW.GLFW_KEY_F9,
+				KeyMapping.Category.MISC));
+
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			// consumeClick drains the queued presses, so a held key toggles once.
 			while (toggleKey.consumeClick()) {
-				CONFIG.enabled = !CONFIG.enabled;
+				config.enabled = !config.enabled;
 
 				// Hud exposes only a toggle, not a setter, so drive it towards the state
 				// we want rather than assuming it starts visible.
-				if (CONFIG.hideHudInDioramaView && client.gui.hud.isHidden() != CONFIG.enabled) {
+				if (config.hideHudInDioramaView && client.gui.hud.isHidden() != config.enabled) {
 					client.gui.hud.toggle();
 				}
 
-				LOGGER.info("Diorama view {}", CONFIG.enabled ? "ON" : "OFF");
+				LOGGER.info("Diorama view {}", config.enabled ? "ON" : "OFF");
+			}
+
+			while (reloadKey.consumeClick()) {
+				reload();
 			}
 		});
 	}
 
+	/**
+	 * Re-reads the config file without restarting the game.
+	 *
+	 * <p>Calibration is iterative -- measure, look, adjust -- and a rebuild per adjustment
+	 * makes that loop far too slow to converge on good numbers.
+	 *
+	 * <p>{@code enabled} is carried over rather than taken from the file: it is live UI
+	 * state owned by the toggle key, and having a reload silently switch the view off
+	 * mid-calibration would be baffling.
+	 */
+	public static void reload() {
+		boolean wasEnabled = config.enabled;
+
+		TerrariumConfig reloaded = TerrariumConfig.load();
+		reloaded.enabled = wasEnabled;
+		config = reloaded;
+
+		LOGGER.info("Config reloaded (screen {}x{} cm, scale {}, staticPose={})",
+				reloaded.screenWidthCm, reloaded.screenHeightCm,
+				reloaded.worldScale, reloaded.useStaticTestPose);
+	}
+
 	public static TerrariumConfig config() {
-		return CONFIG;
+		return config;
 	}
 
 	public static HeadTrackerReceiver receiver() {

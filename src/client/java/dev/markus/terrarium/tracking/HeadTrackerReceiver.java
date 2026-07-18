@@ -2,6 +2,7 @@ package dev.markus.terrarium.tracking;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.markus.terrarium.TerrariumClient;
 import dev.markus.terrarium.config.TerrariumConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -87,7 +88,7 @@ public final class HeadTrackerReceiver {
 	public HeadPose current() {
 		HeadPose pose = latest;
 
-		if (pose.ageMillis() > config.staleAfterMillis) {
+		if (pose.ageMillis() > staleAfterMillis()) {
 			return HeadPose.defaultPose();
 		}
 
@@ -96,7 +97,18 @@ public final class HeadTrackerReceiver {
 
 	/** True if fresh tracker data is arriving right now. */
 	public boolean isReceiving() {
-		return running && latest.ageMillis() <= config.staleAfterMillis;
+		return running && latest.ageMillis() <= staleAfterMillis();
+	}
+
+	/**
+	 * Read from the live config rather than the instance captured at construction, so a
+	 * config reload takes effect without restarting the game.
+	 *
+	 * <p>{@link TerrariumConfig#udpPort} deliberately does NOT work this way: it is bound
+	 * into an open socket, so changing it still requires a restart.
+	 */
+	private double staleAfterMillis() {
+		return TerrariumClient.config().staleAfterMillis;
 	}
 
 	public long packetCount() {

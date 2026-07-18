@@ -1,5 +1,17 @@
 package dev.markus.terrarium.config;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import net.fabricmc.loader.api.FabricLoader;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 /**
  * Configuration for the head-coupled perspective.
  *
@@ -99,4 +111,63 @@ public final class TerrariumConfig {
 	 * on the screen rectangle being fixed in space.
 	 */
 	public boolean suppressViewBob = true;
+
+	// ----------------------------------------------------------------------------------
+	// Persistence
+	// ----------------------------------------------------------------------------------
+
+	private static final Logger LOGGER = LoggerFactory.getLogger("terrarium/config");
+	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+
+	private static Path path() {
+		return FabricLoader.getInstance().getConfigDir().resolve("terrarium.json");
+	}
+
+	/**
+	 * Loads the config, writing a default file if none exists.
+	 *
+	 * <p>Never throws: a broken or hand-edited file falls back to defaults rather than
+	 * preventing the game from starting. Calibrating this mod means editing these numbers
+	 * repeatedly, so a typo needs to be survivable.
+	 */
+	public static TerrariumConfig load() {
+		Path file = path();
+
+		if (!Files.exists(file)) {
+			TerrariumConfig fresh = new TerrariumConfig();
+			fresh.save();
+			LOGGER.info("Wrote default config to {}", file);
+			return fresh;
+		}
+
+		try (Reader reader = Files.newBufferedReader(file)) {
+			TerrariumConfig loaded = GSON.fromJson(reader, TerrariumConfig.class);
+
+			if (loaded == null) {
+				LOGGER.warn("Config at {} was empty; using defaults", file);
+				return new TerrariumConfig();
+			}
+
+			LOGGER.info("Loaded config from {} (screen {}x{} cm, scale {})",
+					file, loaded.screenWidthCm, loaded.screenHeightCm, loaded.worldScale);
+			return loaded;
+		} catch (Exception e) {
+			LOGGER.error("Could not read config at {}; using defaults", file, e);
+			return new TerrariumConfig();
+		}
+	}
+
+	public void save() {
+		Path file = path();
+
+		try {
+			Files.createDirectories(file.getParent());
+
+			try (Writer writer = Files.newBufferedWriter(file)) {
+				GSON.toJson(this, writer);
+			}
+		} catch (IOException e) {
+			LOGGER.error("Could not write config to {}", file, e);
+		}
+	}
 }
