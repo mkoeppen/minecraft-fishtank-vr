@@ -1,0 +1,9 @@
+{
+	"required": true,
+	"package": "dev.markus.terrarium.mixin",
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"client": [
+	]
+}

@@ -1,0 +1,29 @@
+{
+	"schemaVersion": 1,
+	"id": "terrarium",
+	"version": "${version}",
+	"name": "Fish Tank VR",
+	"description": "Head-coupled perspective for Minecraft. Turns the monitor into a window onto a 3D diorama using an off-axis (asymmetric frustum) projection driven by webcam head tracking. Client-side only.",
+	"authors": [
+		"Markus"
+	],
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.markus.terrarium.TerrariumClient"
+		]
+	},
+	"mixins": [
+		{
+			"config": "terrarium.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.19.3",
+		"minecraft": "~26.2",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
