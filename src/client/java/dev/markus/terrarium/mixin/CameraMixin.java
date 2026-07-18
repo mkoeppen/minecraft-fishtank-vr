@@ -9,9 +9,11 @@ import dev.markus.terrarium.tracking.HeadTrackerReceiver;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import org.joml.Matrix4f;
+import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -34,6 +36,15 @@ public abstract class CameraMixin {
 	@Shadow
 	@Final
 	private net.minecraft.client.renderer.Projection projection;
+
+	/**
+	 * Logs the first successful application, so that "did the injection actually run?"
+	 * is answerable from the log rather than from squinting at the screen. A mixin whose
+	 * target method is never invoked produces no error at all, which is indistinguishable
+	 * from one that is working but subtly wrong.
+	 */
+	@Unique
+	private static boolean terrarium$loggedFirstApply = false;
 
 	@Inject(method = "extractRenderState", at = @At("TAIL"))
 	private void terrarium$applyOffAxisProjection(CameraRenderState cameraState, float cameraEntityPartialTicks, CallbackInfo ci) {
@@ -77,5 +88,14 @@ public abstract class CameraMixin {
 				RenderSystem.getDevice().getDeviceInfo().isZZeroToOne());
 
 		cameraState.projectionMatrix.set(offAxis);
+
+		if (!terrarium$loggedFirstApply) {
+			terrarium$loggedFirstApply = true;
+			LoggerFactory.getLogger("terrarium/projection").info(
+					"Off-axis WROTE: m00={} m11={} m20={} m21={}  eye=({}, {}, {}) cm  zNear={} zFar={}",
+					offAxis.m00(), offAxis.m11(), offAxis.m20(), offAxis.m21(),
+					eyeX, eyeY, eyeZ,
+					this.projection.zNear(), this.projection.zFar());
+		}
 	}
 }

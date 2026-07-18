@@ -11,6 +11,7 @@ import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 
 /**
  * Listens on a loopback UDP socket for head-position packets from the Python tracker
@@ -179,10 +180,12 @@ public final class HeadTrackerReceiver {
 		}
 
 		lastLogNanos = now;
+		// Locale.ROOT: without it a German JVM logs "-12,5" while the wire format uses
+		// dots, which makes the log annoying to parse and to compare against the tracker.
 		LOGGER.info("head x={} cm  y={} cm  z={} cm  ({} packets)",
-				String.format("%+6.1f", pose.x()),
-				String.format("%+6.1f", pose.y()),
-				String.format("%6.1f", pose.z()),
+				String.format(Locale.ROOT, "%+6.1f", pose.x()),
+				String.format(Locale.ROOT, "%+6.1f", pose.y()),
+				String.format(Locale.ROOT, "%6.1f", pose.z()),
 				packetCount);
 	}
 }
