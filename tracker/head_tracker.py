@@ -23,6 +23,12 @@ import socket
 import time
 
 import cv2
+
+# Uses the legacy `mp.solutions.face_mesh` API. It is widely used and still shipped, but
+# MediaPipe has been migrating to the newer Tasks API (`mediapipe.tasks.python.vision`)
+# and the solutions namespace is on its way out. If this import or `mp.solutions.face_mesh`
+# raises AttributeError on a future version, that migration is the reason -- the pin in
+# requirements.txt exists to keep that from happening unannounced.
 import mediapipe as mp
 
 # --------------------------------------------------------------------------------------
@@ -200,6 +206,7 @@ class HeadTracker:
     def run(self):
         interval = 1.0 / SEND_RATE_HZ
         last_send = 0.0
+        last_print = 0.0
         last_frame_time = time.perf_counter()
         fps = 0.0
 
@@ -251,9 +258,10 @@ class HeadTracker:
 
                     if cv2.waitKey(1) & 0xFF == ord("q"):
                         break
-                elif position and int(now) % 1 == 0:
+                elif position and now - last_print >= 0.1:
+                    last_print = now
                     print(f"\rx {position[0]:+7.1f}  y {position[1]:+7.1f}  "
-                          f"z {position[2]:7.1f}", end="")
+                          f"z {position[2]:7.1f}", end="", flush=True)
 
         except KeyboardInterrupt:
             print("\ninterrupted")
