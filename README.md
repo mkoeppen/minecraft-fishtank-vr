@@ -10,24 +10,118 @@ Client-side Fabric mod. Nothing is synced; no server component exists or is need
 
 | # | Deliverable | State |
 |---|---|---|
-| 1 | Fabric mod scaffold (26.2) | written, **not yet compiled** |
-| 2 | Python head tracker | written, **not yet run** |
-| 3 | UDP receiver in the mod | written, **not yet compiled** |
-| 4 | Off-axis mixin | **blocked** — see below |
-| 5 | Config + toggle key + culling fix | not started |
+| 1 | Fabric mod scaffold (26.2) | ✅ builds |
+| 2 | Python head tracker | ⚠️ written, **never executed** — no Python installed |
+| 3 | UDP receiver in the mod | ✅ verified in game, including malformed input |
+| 4 | Off-axis mixin | ✅ verified in game, static test pose |
+| 5 | Toggle key, culling fix, view-bob suppression | ✅ verified in game |
+| — | Live head data driving the projection | ⛔ blocked on the tracker |
+| — | Diorama scene, fixed viewpoint | not started |
 
-Nothing in this repo has been executed yet: the machine it was written on has no JDK and
-no real Python install. Treat every line as unverified until the first successful build.
+Everything marked ✅ was observed working at runtime, not merely compiled.
 
 ## Prerequisites
 
-- **JDK 25** — required by Minecraft 26.2. [Adoptium Temurin 25](https://adoptium.net/)
-- **Python 3.12** — *not* newer. `mediapipe` 0.10.x publishes wheels for 3.9–3.12 only.
-- Gradle is **not** needed; the committed wrapper fetches 9.5.1 itself.
+- **JDK 25** — installed and verified (Temurin 25.0.3).
+- **Python 3.12** — *not* newer. `mediapipe` 0.10.x publishes wheels for 3.9–3.12 only;
+  on 3.13+ the install fails to resolve. **Still missing.**
+- Gradle is not needed; the committed wrapper fetches 9.5.1 itself.
+
+## Usage
+
+```bash
+./gradlew runClient
+```
+
+Load a world, then press **F8** to toggle the diorama view. The HUD and the held item
+hide with it — `renderItemInHand` is gated on the same flag, so one switch covers both.
+
+Until the tracker runs, the projection uses a fixed test pose
+(`TerrariumConfig.useStaticTestPose`), which produces a visibly sheared, zoomed view with
+no dependency on a webcam or the network.
+
+**The zoom is correct, not a bug.** A 33.6 cm tall screen viewed from 60 cm subtends 31.3°
+vertically, and that is the true geometric field of view. Minecraft's ~70° default is a
+wide-angle exaggeration unrelated to where you actually sit. The narrowness stops being
+noticeable once head motion supplies parallax.
+
+## Configuration
+
+`src/client/java/dev/markus/terrarium/config/TerrariumConfig.java`
+
+| Field | Meaning |
+|---|---|
+| `screenWidthCm` / `screenHeightCm` | **Placeholder 27" values — measure yours.** Visible image area, excluding bezel. Defines the window the frustum projects through; wrong values visibly shear the scene. |
+| `worldScale` | Blocks per centimetre of real-world head movement. Larger feels life-sized but amplifies tracker jitter. |
+| `referenceEyeZCm` | Your habitual viewing distance. Only deviations from it move the camera along the view axis. |
+| `cullFrustumFovDegrees` | 120° — confirmed sufficient, no edge popping observed. |
+| `useStaticTestPose` | Set `false` to switch from the fixed test pose to live tracker data. |
+
+## Running the tracker
+
+Fully standalone — get it working before involving Minecraft.
+
+```bash
+cd tracker
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+
+python head_tracker.py           # debug window with live x/y/z overlay
+python udp_listener.py           # second terminal: confirms packets are on the wire
+```
+
+### Calibration
+
+Two measurements dominate accuracy:
+
+1. **Focal length** — `python head_tracker.py --calibrate` measures it. The FOV-derived
+   fallback is only a guess.
+2. **Your interpupillary distance** — set `INTERPUPILLARY_DISTANCE_CM`. Every depth
+   estimate scales with it, so a 5% error becomes a 5% error in every reported `z`.
+
+Also set `CAMERA_OFFSET_Y_CM` to how far the webcam sits above the centre of the visible
+screen area; getting it wrong tilts the whole illusion.
+
+## Wire protocol
+
+One JSON object per datagram to `127.0.0.1:5005`, centimetres throughout. Origin is the
+centre of the visible screen area — not the webcam, not the bezel.
+
+```json
+{"x": -3.4, "y": 5.1, "z": 62.0}
+```
+
+`x` positive to your right, `y` positive up, `z` perpendicular distance from the screen
+plane (always positive; non-positive values are rejected as degenerate).
+
+## Implementation notes
+
+Things that cost time to discover and are easy to get wrong again:
+
+**No `mappings` line in `build.gradle`.** From 26.x Minecraft ships unobfuscated and Loom
+takes no mappings input. Adding `officialMojangMappings()` or Yarn is 1.21.x-era advice
+and breaks the build.
+
+**The projection matrix is built in `Camera`, not `GameRenderer`.** In the 26.x
+render-state architecture `Camera.extractRenderState` bakes it into
+`CameraRenderState.projectionMatrix` and `GameRenderer.renderLevel` merely copies that
+field. Hooking `GameRenderer` per older tutorials targets the wrong place.
+
+**Minecraft uses reversed-Z.** `Projection.getMatrix` passes the far distance as JOML's
+near argument and vice versa. `OffAxisProjection` mirrors that swap, and measures the
+frustum extents on the matching plane. The intuitive ordering renders the scene sorted
+back-to-front and fails silently rather than loudly.
+
+**Both the frustum shear and the eye translation are required.** The shear alone only
+skews the image, which reads as distortion. Parallax — near things sliding further than
+far things — is what the brain reads as depth.
+
+**API names that moved:** `fabric-key-mapping-api-v1` / `KeyMappingHelper` (not
+`KeyBindingHelper`), `KeyMapping.Category` is a record over `Identifier` (not a String),
+and `Options.hideGui` is gone — use `Hud.toggle()`.
 
 ## Stack
-
-Verified against upstream, not from memory:
 
 | Component | Version |
 |---|---|
@@ -37,97 +131,3 @@ Verified against upstream, not from memory:
 | Fabric API | 0.155.2+26.2 |
 | Gradle | 9.5.1 |
 | Java | 25 |
-
-Note that `build.gradle` has **no `mappings` line**. From the 26.x series Minecraft ships
-unobfuscated and Loom no longer takes a mappings input. Adding `officialMojangMappings()`
-or a Yarn dependency is 1.21.x-era advice and will break the build here.
-
-## Running the tracker
-
-The tracker is fully standalone — get it working before touching Minecraft.
-
-```bash
-cd tracker
-python -m venv .venv
-.venv\Scripts\activate          # Windows
-pip install -r requirements.txt
-
-python head_tracker.py           # debug window with live x/y/z overlay
-```
-
-In a second terminal, confirm packets are actually on the wire:
-
-```bash
-python udp_listener.py
-```
-
-This mimics the mod's receiver exactly, so if numbers scroll there, the tracker and the
-wire format are correct and anything that fails later is on the Java side.
-
-### Calibration
-
-Two measurements dominate accuracy. Both are worth doing properly:
-
-```bash
-python head_tracker.py --calibrate
-```
-
-1. **Focal length** — the calibration helper above measures it. The FOV-derived fallback
-   is only a guess.
-2. **Your interpupillary distance** — set `INTERPUPILLARY_DISTANCE_CM`. Every depth
-   estimate is scaled by this, so a 5% error here is a 5% error in every reported `z`.
-
-Also set `CAMERA_OFFSET_Y_CM` to how far the webcam sits above the centre of the visible
-screen area. Getting it wrong tilts the whole illusion.
-
-## Coordinate convention
-
-Origin is the centre of the **visible screen area** (not the webcam, not the bezel).
-Units are centimetres throughout the wire protocol.
-
-- `x` — positive to your right
-- `y` — positive up
-- `z` — perpendicular distance from the screen plane, always positive
-
-Wire format is one JSON object per datagram to `127.0.0.1:5005`:
-
-```json
-{"x": -3.4, "y": 5.1, "z": 62.0}
-```
-
-## Configuration
-
-`src/client/java/dev/markus/terrarium/config/TerrariumConfig.java`.
-
-`screenWidthCm` / `screenHeightCm` currently hold **placeholder values for a 27" 16:9
-panel**. Measure your own visible image area, excluding the bezel, and replace them.
-These define the physical window the frustum projects through; if they are wrong the
-scene visibly shears as you move.
-
-## Why deliverable 4 is blocked
-
-The off-axis mixin needs the exact method in `GameRenderer` that builds the projection
-matrix in 26.2. That name should be read from the real decompiled source, not guessed
-from 1.21.x tutorials — the API has moved. Once a JDK is installed:
-
-```bash
-./gradlew genSources
-```
-
-then read the generated `GameRenderer` and pick the injection point. The plan from there,
-per the agreed order:
-
-1. Inject a **static** off-axis matrix first, purely to prove the injection point is
-   reached and that it controls what is drawn. A hardcoded skew is unmistakable on screen.
-2. Only then feed live head data through `OffAxisProjection.create(...)`.
-
-The projection maths itself is already written and independent of any Minecraft internals:
-`src/client/java/dev/markus/terrarium/math/OffAxisProjection.java`.
-
-## Next steps
-
-```bash
-./gradlew build          # first real verification of the scaffold
-./gradlew runClient      # launch; watch the log for the UDP listener line
-./gradlew genSources     # unblocks the mixin work
-```
