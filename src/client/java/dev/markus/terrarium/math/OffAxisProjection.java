@@ -37,18 +37,35 @@ public final class OffAxisProjection {
 	 * Minecraft blocks -- the projection is scale-invariant in the sense that only the
 	 * ratios matter, but mixing units will silently produce a wrong frustum.
 	 *
+	 * <h2>Reversed-Z</h2>
+	 * Minecraft uses a reversed depth buffer. {@code Projection.getMatrix} passes the FAR
+	 * distance as JOML's near argument and the NEAR distance as its far argument -- look at
+	 * the deliberately swapped locals at the top of that method. This routine mirrors that
+	 * swap exactly, so the depth mapping matches what the rest of the renderer expects.
+	 * Passing the values in the intuitive order instead produces a scene that is sorted
+	 * back-to-front and looks inside-out.
+	 *
+	 * <p>Because {@code setFrustum} takes its edge extents on the plane given as its first
+	 * depth argument -- which under the swap is {@code zFar}, not {@code zNear} -- the
+	 * extents below are computed at that same distance. Getting this pairing wrong changes
+	 * the effective field of view rather than failing loudly, so it is worth checking on
+	 * screen rather than only by reading.
+	 *
 	 * @param screenWidth  width of the visible screen area
 	 * @param screenHeight height of the visible screen area
 	 * @param eyeX         eye offset from screen centre; positive = right
 	 * @param eyeY         eye offset from screen centre; positive = up
 	 * @param eyeZ         perpendicular eye distance from the screen plane; must be > 0
-	 * @param near         near clip plane distance
-	 * @param far          far clip plane distance
+	 * @param zNear        near clip distance, in Minecraft's normal sense (e.g. 0.05)
+	 * @param zFar         far clip distance, in Minecraft's normal sense (e.g. depthFar)
+	 * @param zZeroToOne   depth range of the graphics device; take this from
+	 *                     {@code RenderSystem.getDevice().getDeviceInfo().isZZeroToOne()}
 	 */
 	public static Matrix4f create(
 			double screenWidth, double screenHeight,
 			double eyeX, double eyeY, double eyeZ,
-			double near, double far) {
+			double zNear, double zFar,
+			boolean zZeroToOne) {
 
 		if (eyeZ <= 0.0) {
 			throw new IllegalArgumentException("eyeZ must be positive, got " + eyeZ);
@@ -57,10 +74,14 @@ public final class OffAxisProjection {
 		double halfWidth = screenWidth / 2.0;
 		double halfHeight = screenHeight / 2.0;
 
-		// Project the screen rectangle's edges onto the near plane, as seen from the eye.
+		// The plane the frustum extents are measured on. Under the reversed-Z swap this is
+		// zFar, because that is what gets handed to setFrustum's first depth argument.
+		double extentPlane = zFar;
+
+		// Project the screen rectangle's edges onto that plane, as seen from the eye.
 		// The eye offset enters with a minus sign: moving the head right shifts the whole
 		// window left in eye space, which is what shears the frustum.
-		double scale = near / eyeZ;
+		double scale = extentPlane / eyeZ;
 
 		double left = (-halfWidth - eyeX) * scale;
 		double right = (halfWidth - eyeX) * scale;
@@ -70,7 +91,8 @@ public final class OffAxisProjection {
 		return new Matrix4f().setFrustum(
 				(float) left, (float) right,
 				(float) bottom, (float) top,
-				(float) near, (float) far);
+				(float) zFar, (float) zNear, // swapped: reversed-Z, as above
+				zZeroToOne);
 	}
 
 	/**

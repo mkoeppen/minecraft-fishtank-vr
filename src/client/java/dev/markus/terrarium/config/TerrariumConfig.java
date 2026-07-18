@@ -43,8 +43,28 @@ public final class TerrariumConfig {
 	 */
 	public double staleAfterMillis = 500.0;
 
-	/** Whether the head-coupled projection is currently active. Toggled by the keybind. */
-	public boolean enabled = false;
+	/**
+	 * Whether the head-coupled projection is currently active.
+	 *
+	 * <p>Temporarily defaults to true so the off-axis matrix can be verified without a
+	 * keybind existing yet. Flip back to false once the toggle key lands.
+	 */
+	public boolean enabled = true;
+
+	/**
+	 * Use a fixed, hardcoded eye offset instead of live tracker data.
+	 *
+	 * <p>This is the verification step: a static but clearly asymmetric frustum proves the
+	 * injection point is reached and actually controls what is drawn, without any
+	 * dependency on the webcam, the tracker process or the network. If the view does not
+	 * visibly skew with this on, the problem is the mixin -- not the tracking.
+	 */
+	public boolean useStaticTestPose = true;
+
+	/** The fixed eye offset used when {@link #useStaticTestPose} is set, in cm. */
+	public double staticTestEyeX = 20.0;
+	public double staticTestEyeY = 0.0;
+	public double staticTestEyeZ = 60.0;
 
 	/** Hide the HUD and the held item while the diorama view is active. */
 	public boolean hideHudInDioramaView = true;
