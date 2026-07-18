@@ -31,13 +31,18 @@ public final class TerrariumConfig {
 	/**
 	 * Physical width of the visible screen area, in centimetres.
 	 *
-	 * <p>PLACEHOLDER: defaults to a 27" 16:9 panel. Measure your own monitor and
-	 * replace these -- the illusion depends on them being accurate.
+	 * <p>Set for the 15" 1920x1080 laptop panel, taken from its EDID rather than a tape
+	 * measure. 34x19 gives a ratio of 1.789 against the render aspect of 1.778, so the
+	 * two agree to within EDID's 1 cm rounding.
+	 *
+	 * <p>These MUST stay consistent with the aspect ratio actually being rendered. A
+	 * mismatch does not fail loudly -- it silently stretches the scene, which is easy to
+	 * misread as a bug in the projection maths.
 	 */
-	public double screenWidthCm = 59.8;
+	public double screenWidthCm = 34.0;
 
 	/** Physical height of the visible screen area, in centimetres. See {@link #screenWidthCm}. */
-	public double screenHeightCm = 33.6;
+	public double screenHeightCm = 19.0;
 
 	/**
 	 * How many Minecraft blocks one centimetre of real-world space maps to.
@@ -86,7 +91,7 @@ public final class TerrariumConfig {
 	 * measured distance and this value moves the camera forwards or backwards, so this is
 	 * effectively where you normally sit. Set it to your habitual viewing distance.
 	 */
-	public double referenceEyeZCm = 60.0;
+	public double referenceEyeZCm = 50.0;
 
 	/**
 	 * Field of view, in degrees, used for the culling frustum while the diorama view is

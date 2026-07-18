@@ -52,11 +52,14 @@ MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
 INTERPUPILLARY_DISTANCE_CM = 6.3
 
 # Where the webcam sits relative to the centre of the visible screen area, in cm.
-# A camera clipped to the top bezel of a 27" monitor is roughly 19 cm above centre.
 # Positive Y = above screen centre. Getting this wrong biases the whole vertical axis
 # and makes the diorama look like it is tilted.
+#
+# Set for the 15" laptop panel: 19 cm tall, so its centre is 9.5 cm below the top edge,
+# and the camera sits roughly 1 cm above that edge in the bezel. Re-measure this if you
+# move to the ultrawide -- it is not a constant, it is half the screen height plus bezel.
 CAMERA_OFFSET_X_CM = 0.0
-CAMERA_OFFSET_Y_CM = 19.0
+CAMERA_OFFSET_Y_CM = 10.5
 
 # Horizontal field of view of the webcam, in degrees. Used only to seed the focal length
 # when you have not calibrated; most laptop/USB webcams are 55-78. Run --calibrate to
