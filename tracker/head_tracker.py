@@ -2,9 +2,9 @@
 """
 Head tracker for the Fish Tank VR Minecraft mod.
 
-Reads a webcam, locates the face with MediaPipe FaceMesh, estimates the head position
-in real-world centimetres relative to the CENTRE OF THE SCREEN, and streams it as JSON
-over UDP to the mod.
+Reads a webcam, locates the face with MediaPipe's FaceLandmarker, estimates the head
+position in real-world centimetres relative to the CENTRE OF THE SCREEN, and streams it
+as JSON over UDP to the mod.
 
 Run standalone first -- it works with no Minecraft involved:
 
@@ -14,22 +14,23 @@ Run standalone first -- it works with no Minecraft involved:
 
 Wire protocol: one JSON object per datagram, {"x": float, "y": float, "z": float},
 all in centimetres. See HeadPose.java for the coordinate convention.
+
+Uses the MediaPipe Tasks API. The older `mp.solutions.face_mesh` interface that most
+tutorials still show was REMOVED in mediapipe 0.10.35 -- `mp.solutions` does not exist
+at all any more. Tasks also needs an explicit model file; see MODEL_PATH below.
 """
 
 import argparse
 import json
 import math
+import os
 import socket
 import time
 
 import cv2
-
-# Uses the legacy `mp.solutions.face_mesh` API. It is widely used and still shipped, but
-# MediaPipe has been migrating to the newer Tasks API (`mediapipe.tasks.python.vision`)
-# and the solutions namespace is on its way out. If this import or `mp.solutions.face_mesh`
-# raises AttributeError on a future version, that migration is the reason -- the pin in
-# requirements.txt exists to keep that from happening unannounced.
 import mediapipe as mp
+from mediapipe.tasks import python as mp_python
+from mediapipe.tasks.python import vision
 
 # --------------------------------------------------------------------------------------
 # Configuration -- measure these for your own setup.
@@ -37,6 +38,12 @@ import mediapipe as mp
 
 UDP_HOST = "127.0.0.1"
 UDP_PORT = 5005
+
+# The Tasks API does not bundle weights. Fetch once with:
+#   curl -o models/face_landmarker.task https://storage.googleapis.com/mediapipe-models/\
+#   face_landmarker/face_landmarker/float16/1/face_landmarker.task
+MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "models", "face_landmarker.task")
 
 # Distance between the pupils, in cm. Population mean is ~6.3 cm; adult range is roughly
 # 5.5-7.0. This is the ruler the whole depth estimate is built on, so measuring your own
@@ -71,10 +78,29 @@ CAMERA_INDEX = 0
 FRAME_WIDTH = 1280
 FRAME_HEIGHT = 720
 
-# MediaPipe FaceMesh landmark indices for the iris centres. These require
-# refine_landmarks=True; without it the mesh stops at index 467 and these do not exist.
+# Iris centre indices. These exist because FaceLandmarker emits the 478-point mesh, the
+# refined variant that includes the two 5-point iris rings; the base mesh stops at 467.
 LEFT_IRIS_CENTER = 468
 RIGHT_IRIS_CENTER = 473
+
+
+def build_landmarker():
+    """Creates a FaceLandmarker in VIDEO mode, which keeps tracking state between frames."""
+    if not os.path.exists(MODEL_PATH):
+        raise SystemExit(
+            f"Model file missing: {MODEL_PATH}\n"
+            "Download it with the curl command in the MODEL_PATH comment above."
+        )
+
+    options = vision.FaceLandmarkerOptions(
+        base_options=mp_python.BaseOptions(model_asset_path=MODEL_PATH),
+        running_mode=vision.RunningMode.VIDEO,
+        num_faces=1,
+        min_face_detection_confidence=0.5,
+        min_face_presence_confidence=0.5,
+        min_tracking_confidence=0.5,
+    )
+    return vision.FaceLandmarker.create_from_options(options)
 
 
 class HeadTracker:
@@ -87,7 +113,7 @@ class HeadTracker:
         self.capture.set(cv2.CAP_PROP_FRAME_HEIGHT, FRAME_HEIGHT)
 
         if not self.capture.isOpened():
-            raise RuntimeError(
+            raise SystemExit(
                 f"Could not open camera {CAMERA_INDEX}. Is another app using the webcam?"
             )
 
@@ -96,13 +122,7 @@ class HeadTracker:
 
         self.focal_px = FOCAL_LENGTH_PX or self._focal_from_fov()
 
-        self.face_mesh = mp.solutions.face_mesh.FaceMesh(
-            max_num_faces=1,
-            refine_landmarks=True,  # required for the iris landmarks
-            min_detection_confidence=0.5,
-            min_tracking_confidence=0.5,
-        )
-
+        self.landmarker = build_landmarker()
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
         print(f"camera      : {self.frame_width}x{self.frame_height}")
@@ -114,13 +134,21 @@ class HeadTracker:
         """Pinhole model: half-width / tan(half-FOV) gives focal length in pixels."""
         return (self.frame_width / 2.0) / math.tan(math.radians(CAMERA_HFOV_DEGREES) / 2.0)
 
-    def _iris_centers(self, landmarks):
-        """Returns the two iris centres in pixel coordinates, or None if unavailable."""
-        if len(landmarks.landmark) <= RIGHT_IRIS_CENTER:
+    def detect(self, frame_rgb, timestamp_ms):
+        """Returns the two iris centres in pixel coordinates, or None if no face."""
+        mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=frame_rgb)
+        result = self.landmarker.detect_for_video(mp_image, timestamp_ms)
+
+        if not result.face_landmarks:
+            return None
+
+        landmarks = result.face_landmarks[0]
+
+        if len(landmarks) <= RIGHT_IRIS_CENTER:
             return None
 
         def to_px(index):
-            point = landmarks.landmark[index]
+            point = landmarks[index]
             return (point.x * self.frame_width, point.y * self.frame_height)
 
         return to_px(LEFT_IRIS_CENTER), to_px(RIGHT_IRIS_CENTER)
@@ -140,7 +168,6 @@ class HeadTracker:
         # only as good as INTERPUPILLARY_DISTANCE_CM.
         z_cm = (INTERPUPILLARY_DISTANCE_CM * self.focal_px) / pixel_ipd
 
-        # Midpoint between the eyes, as an offset from the image centre in pixels.
         mid_x = (left_eye[0] + right_eye[0]) / 2.0
         mid_y = (left_eye[1] + right_eye[1]) / 2.0
 
@@ -160,7 +187,7 @@ class HeadTracker:
 
     def _smooth(self, position):
         """Per-axis EMA. Applied after the cm conversion so the filter acts on the
-        physical quantity, not on pixel noise that has been scaled by a varying depth."""
+        physical quantity, not on pixel noise scaled by a varying depth."""
         if self.smoothed is None:
             self.smoothed = position
             return self.smoothed
@@ -179,7 +206,7 @@ class HeadTracker:
         }).encode("utf-8")
 
         # Fire and forget. If the mod is not listening the packet is simply dropped,
-        # which is exactly what we want -- the tracker must never block on the game.
+        # which is what we want -- the tracker must never block on the game.
         self.socket.sendto(payload, (self.args.host, self.args.port))
 
     def _draw_debug(self, frame, left_eye, right_eye, position, fps):
@@ -208,6 +235,7 @@ class HeadTracker:
         last_send = 0.0
         last_print = 0.0
         last_frame_time = time.perf_counter()
+        started = last_frame_time
         fps = 0.0
 
         try:
@@ -229,23 +257,22 @@ class HeadTracker:
                 last_frame_time = now
 
                 rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                result = self.face_mesh.process(rgb)
+
+                # VIDEO mode requires timestamps that never go backwards.
+                timestamp_ms = int((now - started) * 1000)
+                eyes = self.detect(rgb, timestamp_ms)
 
                 position = None
-                eyes = None
 
-                if result.multi_face_landmarks:
-                    eyes = self._iris_centers(result.multi_face_landmarks[0])
+                if eyes:
+                    raw = self._estimate_position(eyes[0], eyes[1])
 
-                    if eyes:
-                        raw = self._estimate_position(eyes[0], eyes[1])
+                    if raw:
+                        position = self._smooth(raw)
 
-                        if raw:
-                            position = self._smooth(raw)
-
-                            if now - last_send >= interval:
-                                self._send(position)
-                                last_send = now
+                        if now - last_send >= interval:
+                            self._send(position)
+                            last_send = now
 
                 if not self.args.no_display:
                     if position and eyes:
@@ -267,6 +294,7 @@ class HeadTracker:
             print("\ninterrupted")
         finally:
             self.capture.release()
+            self.landmarker.close()
             cv2.destroyAllWindows()
 
 
@@ -282,6 +310,7 @@ def calibrate(args):
 
     tracker = HeadTracker(args)
     samples = []
+    started = time.perf_counter()
 
     print("Hold still. Collecting 60 samples...")
 
@@ -291,15 +320,16 @@ def calibrate(args):
             continue
 
         frame = cv2.flip(frame, 1)
-        result = tracker.face_mesh.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        timestamp_ms = int((time.perf_counter() - started) * 1000)
+        eyes = tracker.detect(rgb, timestamp_ms)
 
-        if result.multi_face_landmarks:
-            eyes = tracker._iris_centers(result.multi_face_landmarks[0])
-            if eyes:
-                pixel_ipd = math.hypot(eyes[1][0] - eyes[0][0], eyes[1][1] - eyes[0][1])
-                samples.append(pixel_ipd)
+        if eyes:
+            pixel_ipd = math.hypot(eyes[1][0] - eyes[0][0], eyes[1][1] - eyes[0][1])
+            samples.append(pixel_ipd)
 
     tracker.capture.release()
+    tracker.landmarker.close()
 
     mean_ipd_px = sum(samples) / len(samples)
     focal = (mean_ipd_px * distance) / INTERPUPILLARY_DISTANCE_CM

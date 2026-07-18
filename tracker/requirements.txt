@@ -1,9 +1,11 @@
-# Requires Python 3.12. mediapipe 0.10.x ships wheels for 3.9-3.12 only -- on 3.13+
-# the install fails to resolve. Do not use the newest Python release here.
+# Verified to resolve on Python 3.14.6.
+#
+# Note: mediapipe's PyPI classifiers only list Python 3.9-3.12, but that metadata is
+# stale -- cp314 wheels resolve and install fine. Trust the resolver, not the classifiers.
 
 mediapipe==0.10.35
 
-# Pinned below 5.x deliberately: OpenCV 5 is a new major line and mediapipe itself is
-# built and tested against the 4.x series. Only the basic VideoCapture/imshow surface is
-# used here, so 5.x will very likely work -- but this is not the place to find out.
-opencv-python>=4.10,<5
+# OpenCV is deliberately NOT listed here. mediapipe depends on opencv-contrib-python,
+# which provides the same `cv2` module as opencv-python. Installing both puts two
+# packages in charge of one import name, and the resulting breakage is obscure. Let
+# mediapipe pull the variant it was built against.

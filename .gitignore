@@ -24,6 +24,10 @@ __pycache__/
 .venv/
 venv/
 
+# MediaPipe model weights - 3.6 MB binary, fetched on demand.
+# See MODEL_PATH in tracker/head_tracker.py for the download command.
+tracker/models/
+
 # OS
 Thumbs.db
 .DS_Store
