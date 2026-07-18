@@ -105,15 +105,4 @@ public final class OffAxisProjection {
 				zZeroToOne);
 	}
 
-	/**
-	 * The vertical field of view, in degrees, that a symmetric projection would need in
-	 * order to match this frustum's extent at the given eye distance.
-	 *
-	 * <p>Only useful for diagnostics and for sanity-checking the configured screen size:
-	 * if this reports something wildly unlike your normal in-game FOV at a typical viewing
-	 * distance, the configured screen dimensions are probably wrong.
-	 */
-	public static double equivalentVerticalFovDegrees(double screenHeight, double eyeZ) {
-		return Math.toDegrees(2.0 * Math.atan((screenHeight / 2.0) / eyeZ));
-	}
 }

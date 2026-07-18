@@ -95,11 +95,6 @@ public final class HeadTrackerReceiver {
 		return pose;
 	}
 
-	/** True if fresh tracker data is arriving right now. */
-	public boolean isReceiving() {
-		return running && latest.ageMillis() <= staleAfterMillis();
-	}
-
 	/**
 	 * Read from the live config rather than the instance captured at construction, so a
 	 * config reload takes effect without restarting the game.
@@ -109,10 +104,6 @@ public final class HeadTrackerReceiver {
 	 */
 	private double staleAfterMillis() {
 		return TerrariumClient.config().staleAfterMillis;
-	}
-
-	public long packetCount() {
-		return packetCount;
 	}
 
 	private void receiveLoop() {
