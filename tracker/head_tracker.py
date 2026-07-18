@@ -114,7 +114,14 @@ class HeadTracker:
 
         if not self.capture.isOpened():
             raise SystemExit(
-                f"Could not open camera {CAMERA_INDEX}. Is another app using the webcam?"
+                f"Could not open camera {CAMERA_INDEX}.\n"
+                "\n"
+                "In order of likelihood:\n"
+                "  1. No camera is attached. Check Windows Settings > Bluetooth & devices\n"
+                "     > Cameras, or run: Get-PnpDevice -Class Camera\n"
+                "  2. The camera is a different index. Try CAMERA_INDEX = 1, 2, ...\n"
+                "  3. Another application is holding it.\n"
+                "  4. Camera access is denied under Settings > Privacy & security > Camera."
             )
 
         self.frame_width = int(self.capture.get(cv2.CAP_PROP_FRAME_WIDTH))
