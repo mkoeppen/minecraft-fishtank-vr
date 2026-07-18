@@ -64,11 +64,21 @@ Fully standalone — get it working before involving Minecraft.
 ```bash
 cd tracker
 python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
+.venv\Scripts\python.exe -m pip install -r requirements.txt
 
-python head_tracker.py           # debug window with live x/y/z overlay
-python udp_listener.py           # second terminal: confirms packets are on the wire
+.venv\Scripts\python.exe head_tracker.py    # debug window with live x/y/z overlay
+.venv\Scripts\python.exe udp_listener.py    # second terminal: packets on the wire
+```
+
+Calling the venv's interpreter directly is deliberate. `.venv\Scripts\activate` fails on
+a default Windows PowerShell with `PSSecurityException`, because the execution policy
+blocks unsigned scripts. Activation buys nothing here, so there is no reason to relax a
+system-wide security setting for it.
+
+The model weights are not in the repo (3.6 MB binary). Fetch once:
+
+```bash
+curl -o models/face_landmarker.task https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
 ```
 
 ### Calibration
